@@ -8,7 +8,7 @@
 // Christmas Day price of the Rau football pitch.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer } from './helpers/server.js';
+import { slotAt, startServer } from './helpers/server.js';
 
 let app;
 before(async () => { app = await startServer('2026-12-17T10:00:00+05:30'); });
@@ -18,4 +18,32 @@ test('example: the health check answers', async () => {
   const res = await app.get('/api/health');
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { ok: true });
+});
+
+// C2: section 1, Vijay Nagar is open until 24:00 on Fridays and Saturdays.
+test('section 1: VN-C1 on a Friday has the late 23:00-24:00 slot (18 slots)', async () => {
+  const res = await app.get('/api/slots?pitch=VN-C1&date=2026-12-18');
+  assert.equal(res.body.slots.length, 18);
+  const late = slotAt(res.body, '23:00');
+  assert.ok(late, '23:00 slot exists on Friday');
+  assert.equal(late.end, '24:00');
+  assert.equal(late.slotId, 'VN-C1-2026-12-18-23');
+});
+
+test('section 1: the late 23:00 slot at Vijay Nagar can be held on a Saturday', async () => {
+  const res = await app.post('/api/holds', { slotId: 'VN-C2-2026-12-19-23', name: 'Mehul', phone: '9826012345' });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.slotId, 'VN-C2-2026-12-19-23');
+});
+
+test('section 1: the 23:00 slot at Vijay Nagar does not exist on a Thursday (404 NO_SUCH_SLOT)', async () => {
+  const res = await app.post('/api/holds', { slotId: 'VN-C1-2026-12-17-23', name: 'Mehul', phone: '9826012346' });
+  assert.equal(res.status, 404);
+  assert.equal(res.body.error.code, 'NO_SUCH_SLOT');
+});
+
+test('section 1: lateClose is only for Vijay Nagar, Palasia on a Saturday still ends at 23:00', async () => {
+  const res = await app.get('/api/slots?pitch=PL-F1&date=2026-12-19');
+  assert.equal(res.body.slots.at(-1).start, '22:00');
+  assert.equal(slotAt(res.body, '23:00'), undefined);
 });
