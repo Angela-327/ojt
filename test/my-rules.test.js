@@ -47,3 +47,17 @@ test('section 1: lateClose is only for Vijay Nagar, Palasia on a Saturday still 
   assert.equal(res.body.slots.at(-1).start, '22:00');
   assert.equal(slotAt(res.body, '23:00'), undefined);
 });
+
+// C3: section 2, peak starts at 17:00 (inclusive), off-peak ends with the 16:00 slot.
+test('section 2: on a Thursday the 17:00 cricket slot is peak (140000) and 16:00 is off-peak (80000)', async () => {
+  const res = await app.get('/api/slots?pitch=VN-C1&date=2026-12-17');
+  assert.equal(slotAt(res.body, '16:00').pricePaise, 80000);
+  assert.equal(slotAt(res.body, '17:00').pricePaise, 140000);
+  assert.equal(slotAt(res.body, '22:00').pricePaise, 140000);
+});
+
+test('section 2: holding the Thursday 17:00 slot charges the peak price', async () => {
+  const res = await app.post('/api/holds', { slotId: 'VN-C2-2026-12-17-17', name: 'Owner', phone: '9826012347' });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.amountPaise, 140000);
+});
