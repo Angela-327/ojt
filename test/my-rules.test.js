@@ -61,3 +61,25 @@ test('section 2: holding the Thursday 17:00 slot charges the peak price', async 
   assert.equal(res.status, 201);
   assert.equal(res.body.amountPaise, 140000);
 });
+
+// C5: section 4, every way of writing the same mobile number is accepted and stored as 10 digits.
+test('section 4: all documented phone formats (incl. +91 and 12-digit 91...) are accepted and stored as 10 digits', async () => {
+  const forms = ['9826012345', '98260 12345', '98260-12345', '+919826012345', '+91 98260 12345', '+91-9826012345',
+    '919826012345', '91 98260 12345', '09826012345', '098260 12345', ' 9826012345 '];
+  for (const [i, phone] of forms.entries()) {
+    const hour = String(6 + i).padStart(2, '0');
+    const res = await app.post('/api/holds', { slotId: `RAU-C1-2026-12-24-${hour}`, name: 'Pooja', phone });
+    assert.equal(res.status, 201, `phone "${phone}" should be accepted`);
+    assert.equal((await app.del(`/api/holds/${res.body.holdId}`)).status, 204); // stay under the hold limit
+  }
+  const stored = app.db.prepare("SELECT DISTINCT phone FROM holds WHERE slot_id LIKE 'RAU-C1-2026-12-24-%'").all();
+  assert.deepEqual(stored.map((r) => r.phone), ['9826012345']);
+});
+
+test('section 4: prefixes are only stripped when the digit count fits', async () => {
+  for (const phone of ['+9198260123', '9198260123456', '0982601234', '+91 5826012345', '91982601234']) {
+    const res = await app.post('/api/holds', { slotId: 'RAU-C1-2026-12-24-20', name: 'Pooja', phone });
+    assert.equal(res.status, 400, `phone "${phone}" should be refused`);
+    assert.equal(res.body.error.code, 'INVALID_PHONE');
+  }
+});
